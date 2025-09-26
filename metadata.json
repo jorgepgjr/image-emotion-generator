@@ -1,0 +1,5 @@
+{
+  "name": "AI Headshot Generator",
+  "description": "An application to generate photorealistic headshots by selecting various attributes. It uses AI to create images based on a combination of sex, age, ethnicity, and desired expression.",
+  "requestFramePermissions": []
+}
