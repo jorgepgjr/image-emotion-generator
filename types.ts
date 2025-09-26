@@ -4,6 +4,7 @@ export interface Variables {
   age: string;
   'ethnicity/race': string;
   desired_expression: string[];
+  model: string;
 }
 
 export interface VariableOptions {
@@ -11,4 +12,5 @@ export interface VariableOptions {
   age: string[];
   'ethnicity/race': string[];
   desired_expression: string[];
+  model: string[];
 }

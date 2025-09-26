@@ -1,6 +1,6 @@
 
 import React, { useState, useCallback } from 'react';
-import { GoogleGenAI } from '@google/genai';
+import { GoogleGenAI, Modality } from '@google/genai';
 import { PROMPT_TEMPLATE, VARIABLE_OPTIONS } from './constants';
 import type { Variables } from './types';
 import Header from './components/Header';
@@ -13,6 +13,7 @@ const App: React.FC = () => {
     age: VARIABLE_OPTIONS.age[0],
     'ethnicity/race': VARIABLE_OPTIONS['ethnicity/race'][0],
     desired_expression: [VARIABLE_OPTIONS.desired_expression[3]], // Default to 'happiness'
+    model: VARIABLE_OPTIONS.model[0],
   });
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [imageUrls, setImageUrls] = useState<{ url: string; expression: string }[]>([]);
@@ -72,17 +73,36 @@ const App: React.FC = () => {
         expression: expression,
       }));
       
-      const imagePromises = prompts.map(p => 
-        ai.models.generateImages({
-          model: 'imagen-4.0-generate-001',
-          prompt: p.prompt,
-          config: {
-            numberOfImages: 1,
-            outputMimeType: 'image/png',
-            aspectRatio: '1:1',
-          },
-        }).then(response => ({ response, expression: p.expression }))
-      );
+      let imagePromises;
+
+      if (variables.model === 'imagen-4.0-generate-001') {
+        imagePromises = prompts.map(p => 
+          ai.models.generateImages({
+            model: 'imagen-4.0-generate-001',
+            prompt: p.prompt,
+            config: {
+              numberOfImages: 1,
+              outputMimeType: 'image/png',
+              aspectRatio: '1:1',
+            },
+          }).then(response => ({ response, expression: p.expression, isImagen4: true }))
+        );
+      } else if (variables.model === 'gemini-2.5-flash-image-preview') {
+          imagePromises = prompts.map(p => 
+            ai.models.generateContent({
+              model: 'gemini-2.5-flash-image-preview',
+              contents: { parts: [{ text: p.prompt }] },
+              config: {
+                  responseModalities: [Modality.IMAGE, Modality.TEXT],
+              },
+            }).then(response => ({ response, expression: p.expression, isImagen4: false }))
+          );
+      } else {
+          setError("Invalid model selected.");
+          setIsLoading(false);
+          return;
+      }
+
 
       const results = await Promise.allSettled(imagePromises);
 
@@ -91,13 +111,24 @@ const App: React.FC = () => {
 
       results.forEach(result => {
         if (result.status === 'fulfilled') {
-          const { response, expression } = result.value;
-          if (response.generatedImages && response.generatedImages.length > 0) {
-            const base64ImageBytes = response.generatedImages[0].image.imageBytes;
-            successfulImages.push({
-              url: `data:image/png;base64,${base64ImageBytes}`,
-              expression: expression,
-            });
+          const { response, expression, isImagen4 } = result.value;
+          if (isImagen4) {
+             if (response.generatedImages && response.generatedImages.length > 0) {
+              const base64ImageBytes = response.generatedImages[0].image.imageBytes;
+              successfulImages.push({
+                url: `data:image/png;base64,${base64ImageBytes}`,
+                expression: expression,
+              });
+            }
+          } else { // Nano Banana
+            const imagePart = response.candidates?.[0]?.content?.parts.find(part => part.inlineData);
+            if (imagePart && imagePart.inlineData) {
+              const base64ImageBytes = imagePart.inlineData.data;
+              successfulImages.push({
+                url: `data:${imagePart.inlineData.mimeType};base64,${base64ImageBytes}`,
+                expression: expression,
+              });
+            }
           }
         }
       });
